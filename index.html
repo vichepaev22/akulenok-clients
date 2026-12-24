@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://31.76.80.185; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Акулёнок · Расписание</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body>
+<section id="gate">
+<form id="login"><div class="brand"><i>≈</i>Акулёнок</div>
+<h1>Кабинет администратора</h1>
+<p>Откройте в MAX команду <b>/admin</b> и нажмите «Кабинет и расписание». Код действует три минуты.</p>
+<label>Код из MAX<input id="code" required autocomplete="one-time-code" maxlength="12" pattern="[a-fA-F0-9]{12}"></label>
+<button class="main">Войти</button><p role="alert" id="err"></p>
+<a href="#demo">Посмотреть на примере</a></form></section>
+<div id="desk" hidden>
+<aside><div class="brand"><i>≈</i>Акулёнок</div>
+<div class="sidehead"><b>Клиенты</b><span id="sum"></span></div>
+<input id="search" placeholder="Поиск по имени, телефону" aria-label="Поиск">
+<div id="people"></div>
+<button id="out">Выйти</button></aside>
+<main><header><button id="open" aria-label="Клиенты">☰</button><h1>Расписание</h1><span id="info"></span><button id="send" class="main">Уведомить всех</button></header>
+<nav><button id="today">Сегодня</button><button id="prev" aria-label="Назад">‹</button><button id="next" aria-label="Вперёд">›</button><strong id="range"></strong>
+<div id="modes"><button data-mode="month">Месяц</button><button data-mode="week">Неделя</button><button data-mode="day">День</button></div></nav>
+<section id="legend"></section><div id="grid"></div>
+<footer>30 минут · UTC+5 <span id="status" role="status"></span></footer></main>
+</div><dialog id="dialog"></dialog><div role="status" id="toast" hidden></div></body></html>
