@@ -12,7 +12,7 @@ const fmt=(d,params={day:'numeric',month:'long'})=>date(d).toLocaleDateString('r
 const clock=sec=>sec?new Date(sec*1000).toLocaleString('ru-RU',{timeZone:'Asia/Yekaterinburg',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
 const localTime=sec=>new Date(sec*1000+18000000).toISOString().slice(0,16);
 const pad=n=>String(n).padStart(2,'0');
-const times=Array.from({length:48},(_,i)=>pad(Math.floor(i/2))+':'+(i%2?'30':'00'));
+const times=Array.from({length:25},(_,i)=>pad(9+Math.floor(i/2))+':'+(i%2?'30':'00'));
 const dialog=$('dialog');
 let data={slots:[],clients:[]},token='',today='',focusDay='',mode='week',days=[],timer,selected='',busy=false,drag=null;
 const client=id=>data.clients.find(x=>x.id===String(id));
@@ -42,7 +42,9 @@ function practice(op,d){
  if(op==='history')return {events:[{time:clock(data.now-6000),text:'MAX принял сообщение с тарифами'},{time:clock(data.now-864000),text:'Первый вход в бот'}]};
  if(op==='remove')data.slots=slots.filter(x=>x!==item);
  if(op==='add'||op==='move'){
+  if(!times.includes(d.slot.slice(11)))throw Error('Начало занятий с 09:00 до 21:00');
   if(slots.some(x=>x.slot===d.slot))throw Error('Время занято');
+  if(op==='move'&&!item)throw Error('Расписание уже изменилось');
   if(item)slots.splice(slots.indexOf(item),1);
   slots.push({slot:d.slot,actor:item?item.actor:d.id,state:'idle',version:String(Date.now())});
  }
@@ -61,12 +63,13 @@ async function request(op,d={}){
  if(!r.ok)throw Error(result.error||'Обновите расписание');
  return result;
 }
-async function update(op='list',fields={},message=''){
+async function update(op='list',fields={},message='',done=null){
  if(busy)return;
  busy=true;
  try{
   const result=await request(op,fields);
   if(!token&&!demo)return;
+  if(drag&&op==='list')return;
   today=localTime(result.now).slice(0,10);
   if(!focusDay)focusDay=demo?plus(today,1):today;
   const reset=!data.now,changed=JSON.stringify(result.slots)!==JSON.stringify(data.slots)||JSON.stringify(result.clients)!==JSON.stringify(data.clients);
@@ -76,6 +79,7 @@ async function update(op='list',fields={},message=''){
   if(op!=='list')dialog.close();
   if(reset||changed||op!=='list'||demo){people();render(reset)}
   if(message)toast(message);
+  if(done)done();
  }catch(e){
   $('status').textContent='Нет связи · обновите данные';
   if(dialog.open)dialog.close();
@@ -130,8 +134,9 @@ function render(reset=true){
    }
   }
  }
+ if(mode!=='month')html+='<div class="time closeTime">21:30</div><div class="finish" style="grid-column:2/-1">Конец рабочего дня</div>';
  g.innerHTML=html+'</div>';
- g.scrollTop=reset?(mode==='month'?0:40*Math.max(0,Math.min(16,...slots.map(s=>times.indexOf(s.slot.slice(11))-1)))):y;
+ g.scrollTop=reset?0:y;
  g.scrollLeft=reset?0:x;
 }
 async function card(id){
@@ -163,7 +168,7 @@ function lesson(version){
  const s=data.slots.find(x=>x.version===version);
  if(!s)return toast('Обновите расписание');
  const can=future(s)&&s.state!=='queued';
- show('<h2>'+esc(client(s.actor)?.name)+'</h2><p>'+fmt(s.slot.slice(0,10),{day:'numeric',month:'long',year:'numeric'})+' · '+s.slot.slice(11)+' – '+times[(times.indexOf(s.slot.slice(11))+1)%48]+'</p><p class="'+s.state+'">'+dot(s.state)+'<br>В очереди с '+clock(s.sent_at)+'<br>Подтверждено родителем · '+clock(s.ack_at)+'</p>'+
+ show('<h2>'+esc(client(s.actor)?.name)+'</h2><p>'+fmt(s.slot.slice(0,10),{day:'numeric',month:'long',year:'numeric'})+' · '+s.slot.slice(11)+' – '+new Date(+new Date(s.slot+'Z')+1800000).toISOString().slice(11,16)+'</p><p class="'+s.state+'">'+dot(s.state)+'<br>В очереди с '+clock(s.sent_at)+'<br>Подтверждено родителем · '+clock(s.ack_at)+'</p>'+
  (can&&s.state!=='ack'?'<button id="one" class="main">'+(s.notice?'Направить повторно':'Уведомить родителя')+'</button>':'')+
  (demo&&s.state==='sent'?'<button id="mock">Демо · подтвердить за родителя</button>':'')+
  '<div class="line"><button id="details">Карточка клиента</button>'+(can?'<button id="change">Перенести</button><button id="remove" class="danger">Снять запись</button>':'')+'</div>');
@@ -185,7 +190,7 @@ function editor({id,version,slot}){
  show('<h2>'+(item?'Перенести занятие':'Новое занятие')+'</h2><label>Клиент<select id="who" '+(item?'disabled':'')+'><option value="">Выберите клиента</option>'+clients.map(c=>'<option value="'+esc(c.id)+'" '+(c.id===who?'selected':'')+'>'+esc(c.name)+' · '+esc(c.phone.slice(-4))+'</option>').join('')+'</select></label><label>Дата<input type="date" min="'+today+'" id="when" value="'+value.slice(0,10)+'"></label><label>Начало · Новый Уренгой<select id="hour">'+times.map(t=>'<option '+(value.slice(11)===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label><p>Занятие длится 30 минут. Уведомление отправляется отдельно.</p><button class="main" id="save">'+(item?'Подтвердить перенос':'Записать')+'</button>');
  $('save').onclick=()=>{
   const uid=$('who').value,stamp=$('when').value+'T'+$('hour').value;
-  if(!uid||!$('when').value||stamp<=localTime(data.now))return toast('Выберите клиента и будущее время');
+  if(!times.includes($('hour').value)||!uid||!$('when').value||stamp<=localTime(data.now))return toast('Выберите клиента и будущее время');
   if(data.slots.some(s=>s.slot===stamp))return toast('Время уже занято');
   focusDay=stamp.slice(0,10);
   update(item?'move':'add',{version,id:uid,slot:stamp},'Запись сохранена');
@@ -224,25 +229,98 @@ document.addEventListener('click',e=>{
  if(d.day)focusDay=d.day;
  mode=d.mode||'day';render();
 });
-document.addEventListener('dragstart',e=>{
+let pointer=null,frame=0,highlight=null,ghost=null;
+function targetAt(x,y){
+ const el=document.elementFromPoint(x,y)?.closest('[data-at]:enabled,[data-day]');
+ if(!el||!drag)return null;
+ if(el.dataset.day&&!drag.version&&mode!=='month')return null;
+ return el;
+}
+function paint(){
+ if(!drag||!pointer)return;
+ const {x,y}=pointer,grid=$('grid'),bounds=grid.getBoundingClientRect();
+ const speed=(p,a,b)=>p<a+34?-8:p>b-34?8:0;
+ if(x>=bounds.left&&x<=bounds.right&&y>=bounds.top&&y<=bounds.bottom){
+  grid.scrollTop+=speed(y,bounds.top,bounds.bottom);
+  grid.scrollLeft+=speed(x,bounds.left,bounds.right);
+ }
+ const el=targetAt(x,y);
+ if(el!==highlight){
+  highlight?.classList.remove('over');highlight=el;el?.classList.add('over');
+ }
+ ghost.style.left=Math.max(2,Math.min(x+12,innerWidth-ghost.offsetWidth-5))+'px';
+ ghost.style.top=Math.max(2,y-ghost.offsetHeight-12)+'px';
+ ghost.textContent=(el?.dataset.at?.slice(11)||'')+' '+pointer.name;
+ frame=requestAnimationFrame(paint);
+}
+function clearDrag(){
+ if(!pointer)return;
+ cancelAnimationFrame(frame);
+ ghost?.remove();ghost=null;highlight?.classList.remove('over');highlight=null;
+ pointer.el.classList.remove('lifting');
+ document.body.classList.remove('dragging');
+ if(pointer.mobile)$('desk').classList.add('show');
+ pointer=null;drag=null;
+}
+function dropAt(source,el){
+ const current=source.version&&data.slots.find(s=>s.version===source.version);
+ if(source.version&&!current)return toast('Обновите расписание');
+ if(!el)return toast('Выберите свободное время');
+ if(!el.dataset.at&&!current)return editor({id:source.id,slot:el.dataset.day+'T10:00'});
+ const stamp=el.dataset.at||el.dataset.day+current.slot.slice(10);
+ if(stamp===current?.slot)return;
+ if(stamp<=localTime(data.now))return toast('Выберите будущее время');
+ if(data.slots.some(s=>s.slot===stamp))return toast('Время занято');
+ const id=current?current.actor:source.id;
+ const msg=(current?'Перенесено':'Записано')+' · '+client(id).name+' · '+fmt(stamp.slice(0,10))+' в '+stamp.slice(11);
+ update(current?'move':'add',{version:source.version,id,slot:stamp},msg,()=>{
+  const saved=data.slots.find(x=>x.actor===id&&x.slot===stamp);
+  if(!saved)return;
+  const undo=document.createElement('button');
+  undo.textContent='Отменить';
+  undo.onclick=()=>{
+   undo.disabled=true;
+   update(current?'move':'remove',{version:saved.version,slot:current?.slot},'Изменение отменено');
+  };
+  $('toast').append(undo);
+ });
+}
+document.addEventListener('dragstart',e=>e.preventDefault());
+document.addEventListener('pointerdown',e=>{
  const el=e.target.closest('[draggable=true]');
- if(!el)return;
- drag={id:el.dataset.client,version:el.dataset.key};
- e.dataTransfer.setData('text/plain','training');
+ if(e.pointerType==='touch'&&el?.dataset.client&&!e.target.closest('i'))return;
+ if(!el||!e.isPrimary||e.button!==0||dialog.open)return;
+ pointer={el,pid:e.pointerId,x:e.clientX,y:e.clientY,name:el.innerText.trim(),mobile:false};
 });
-document.addEventListener('dragover',e=>{
- const el=e.target.closest('[data-at]:enabled,[data-day]');
- if(!drag||!el)return;
- e.preventDefault();el.classList.add('over');
+document.addEventListener('pointermove',e=>{
+ if(!pointer||e.pointerId!==pointer.pid)return;
+ const p=pointer;
+ if(!drag){
+  if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)return;
+  if(busy){clearDrag();return toast('Дождитесь обновления и повторите перенос')}
+  const el=p.el;
+  drag={id:el.dataset.client,version:el.dataset.key};
+  p.mobile=$('desk').classList.contains('show');
+  if(p.mobile)$('desk').classList.remove('show');
+  document.body.setPointerCapture(e.pointerId);
+  el.classList.add('lifting');document.body.classList.add('dragging');
+  ghost=document.createElement('div');ghost.className='ghost';document.body.append(ghost);
+  frame=requestAnimationFrame(paint);
+ }
+ p.x=e.clientX;p.y=e.clientY;
 });
-document.addEventListener('dragleave',e=>e.target.closest('.over')?.classList.remove('over'));
-document.addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))});
-document.addEventListener('drop',e=>{
- const el=e.target.closest('[data-at]:enabled,[data-day]');
- if(!drag||!el)return;
- e.preventDefault();el.classList.remove('over');
- editor({...drag,slot:el.dataset.at||el.dataset.day+'T10:00'});drag=null;
+document.addEventListener('pointerup',e=>{
+ if(!pointer||e.pointerId!==pointer.pid)return;
+ const source=drag,el=targetAt(e.clientX,e.clientY),mobile=pointer.mobile;
+ clearDrag();
+ if(source){
+  if(mobile&&el)$('desk').classList.remove('show');
+  dropAt(source,el);
+ }
 });
+document.addEventListener('pointercancel',clearDrag);
+window.addEventListener('blur',clearDrag);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')clearDrag()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('desk').classList.remove('show')});
 $('status').onclick=()=>update();
 window.onhashchange=()=>location.reload();
